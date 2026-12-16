@@ -387,6 +387,12 @@ Future<Uint8List> generarInformeInventarioPdf({
             ),
             headerStyle: pw.TextStyle(font: negrita, color: PdfColors.white),
             cellStyle: pw.TextStyle(font: fuente, fontSize: 8),
+            // Alineamos juntas las columnas de stock y de importes.
+            cellAlignments: const {
+              3: pw.Alignment.centerRight,
+              4: pw.Alignment.centerRight,
+              5: pw.Alignment.centerRight,
+            },
             columnWidths: const {
               0: pw.FixedColumnWidth(55),
               1: pw.FlexColumnWidth(2),
