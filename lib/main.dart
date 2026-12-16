@@ -300,11 +300,20 @@ Future<Uint8List> generarInformeInventarioPdf({
     "d 'de' MMMM 'de' y, HH:mm",
     'es_ES',
   ).format(DateTime.now());
-  final formatoPrecio = NumberFormat.currency(locale: 'es_ES', symbol: '€');
+  final formatoPrecio = NumberFormat.currency(
+    locale: 'es_ES',
+    symbol: '€',
+    decimalDigits: 2,
+    customPattern: '#,##0.00 ¤',
+  );
   // El resumen y la tabla se calculan solo con los productos que recibió el filtro.
   final bajoMinimo = productos
       .where((producto) => producto.stock < producto.stockMinimo)
       .length;
+  final unidadesTotales = productos.fold<int>(
+    0,
+    (total, producto) => total + producto.stock,
+  );
   final valorTotal = productos.fold<double>(
     0,
     (total, producto) => total + producto.stock * producto.precioUnitario,
@@ -367,8 +376,8 @@ Future<Uint8List> generarInformeInventarioPdf({
               'Producto',
               'Categoría',
               'Stock / mín.',
-              'Precio',
-              'Valor stock',
+              'Precio unitario',
+              'Valor del stock',
             ],
             data: filas,
             // La cabecera se repite cuando la tabla continúa en otra página.
@@ -407,10 +416,12 @@ Future<Uint8List> generarInformeInventarioPdf({
                 'Resumen',
                 style: pw.TextStyle(font: negrita, fontSize: 12),
               ),
-              pw.Text('Productos incluidos: ${productos.length}'),
-              pw.Text('Por debajo del mínimo: $bajoMinimo'),
+              pw.Text('Número de productos: ${productos.length}'),
+              pw.Text('Unidades totales: $unidadesTotales'),
+              pw.Text('Productos con stock bajo: $bajoMinimo'),
               pw.Text(
-                'Valor total almacenado: ${formatoPrecio.format(valorTotal)}',
+                'Valor total del inventario: '
+                '${formatoPrecio.format(valorTotal)}',
               ),
             ],
           ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import 'package:almacenactividad1/main.dart';
 
@@ -87,6 +88,14 @@ void main() {
 
   test('genera un PDF válido con el inventario', () async {
     await initializeDateFormatting('es_ES');
+    final formatoPrecio = NumberFormat.currency(
+      locale: 'es_ES',
+      symbol: '€',
+      decimalDigits: 2,
+      customPattern: '#,##0.00 ¤',
+    );
+    expect(formatoPrecio.format(1234.5), '1.234,50 €');
+
     final productos = List.generate(
       60,
       (indice) => Producto(
