@@ -8,10 +8,119 @@ import 'package:printing/printing.dart';
 
 import 'package:almacenactividad1/main.dart';
 
+const _productosDePrueba = [
+  Producto(
+    codigo: 'CAM-001',
+    nombre: 'Camiseta',
+    categoria: 'Ropa',
+    stock: 24,
+    precioUnitario: 5.9,
+    stockMinimo: 8,
+  ),
+  Producto(
+    codigo: 'ABR-001',
+    nombre: 'Abrigo',
+    categoria: 'Ropa',
+    stock: 6,
+    precioUnitario: 49.95,
+    stockMinimo: 10,
+  ),
+  Producto(
+    codigo: 'PAN-001',
+    nombre: 'Pantalón',
+    categoria: 'Ropa',
+    stock: 14,
+    precioUnitario: 24.5,
+    stockMinimo: 6,
+  ),
+  Producto(
+    codigo: 'GUA-001',
+    nombre: 'Guantes',
+    categoria: 'Ropa',
+    stock: 2,
+    precioUnitario: 8.75,
+    stockMinimo: 5,
+  ),
+  Producto(
+    codigo: 'CLA-001',
+    nombre: 'Clavos',
+    categoria: 'Ferretería',
+    stock: 15,
+    precioUnitario: 7.5,
+    stockMinimo: 5,
+  ),
+  Producto(
+    codigo: 'MAR-001',
+    nombre: 'Martillo',
+    categoria: 'Ferretería',
+    stock: 4,
+    precioUnitario: 12.9,
+    stockMinimo: 3,
+  ),
+  Producto(
+    codigo: 'TOR-001',
+    nombre: 'Tornillos',
+    categoria: 'Ferretería',
+    stock: 20,
+    precioUnitario: 3.25,
+    stockMinimo: 10,
+  ),
+  Producto(
+    codigo: 'TAL-001',
+    nombre: 'Taladro',
+    categoria: 'Ferretería',
+    stock: 8,
+    precioUnitario: 59.9,
+    stockMinimo: 4,
+  ),
+  Producto(
+    codigo: 'DET-001',
+    nombre: 'Detergente',
+    categoria: 'Limpieza',
+    stock: 7,
+    precioUnitario: 4.2,
+    stockMinimo: 8,
+  ),
+  Producto(
+    codigo: 'ESC-001',
+    nombre: 'Escoba',
+    categoria: 'Limpieza',
+    stock: 12,
+    precioUnitario: 6.8,
+    stockMinimo: 4,
+  ),
+  Producto(
+    codigo: 'BAY-001',
+    nombre: 'Bayetas',
+    categoria: 'Limpieza',
+    stock: 3,
+    precioUnitario: 2.5,
+    stockMinimo: 6,
+  ),
+  Producto(
+    codigo: 'LEJ-001',
+    nombre: 'Lejía',
+    categoria: 'Limpieza',
+    stock: 20,
+    precioUnitario: 1.85,
+    stockMinimo: 7,
+  ),
+];
+
+Future<void> _abrirInventario(WidgetTester tester) async {
+  await tester.pumpWidget(
+    const AplicacionInventario(catalogoInicial: _productosDePrueba),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('añade y elimina productos sin confirmación', (tester) async {
     await tester.pumpWidget(const AplicacionInventario());
-
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Mi inventario'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
     expect(find.text('3'), findsNothing);
@@ -33,11 +142,13 @@ void main() {
     await tester.tap(find.text('Añadir').last);
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('Producto de prueba'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Producto de prueba'), findsOneWidget);
-    expect(find.byTooltip('Eliminar producto'), findsNWidgets(4));
 
-    await tester.drag(find.byType(ListView), const Offset(0, -240));
-    await tester.pumpAndSettle();
     final botonBorrar = find.descendant(
       of: find.ancestor(
         of: find.text('Producto de prueba'),
@@ -51,10 +162,15 @@ void main() {
 
     expect(find.text('Producto de prueba'), findsNothing);
     expect(find.text('Eliminar producto'), findsNothing);
+
+    await tester.tap(find.byTooltip('Ver informe PDF'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Productos en el informe: 12'), findsOneWidget);
   });
 
   testWidgets('filtra los productos por categoría', (tester) async {
-    await tester.pumpWidget(const AplicacionInventario());
+    await _abrirInventario(tester);
 
     await tester.tap(find.byKey(const ValueKey('filtroCategoria')));
     await tester.pumpAndSettle();
@@ -67,7 +183,7 @@ void main() {
   });
 
   testWidgets('combina categoría y filtro de stock bajo', (tester) async {
-    await tester.pumpWidget(const AplicacionInventario());
+    await _abrirInventario(tester);
 
     await tester.tap(find.byKey(const ValueKey('filtroStockBajo')));
     await tester.pumpAndSettle();
@@ -92,9 +208,17 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
 
-      await tester.pumpWidget(const AplicacionInventario());
+      await _abrirInventario(tester);
       await tester.tap(find.byTooltip('Ver informe PDF'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.tap(find.byKey(const ValueKey('filtroCategoriaInforme')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Ropa'), findsOneWidget);
+      expect(find.text('Ferretería'), findsOneWidget);
+      expect(find.text('Limpieza'), findsOneWidget);
+      await tester.tap(find.text('Todas las categorías').last);
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(
@@ -112,10 +236,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Imprimir PDF'), findsOneWidget);
-      expect(find.text('Compartir o guardar PDF'), findsOneWidget);
-      expect(find.text('Productos en el informe: 3'), findsOneWidget);
+      expect(find.text('Compartir PDF'), findsOneWidget);
+      expect(find.text('Guardar PDF'), findsOneWidget);
+      expect(find.text('Productos en el informe: 12'), findsOneWidget);
       expect(
-        find.bySemanticsLabel('Aparecen 3 productos en el informe'),
+        find.bySemanticsLabel('Aparecen 12 productos en el informe'),
         findsOneWidget,
       );
       expect(find.byType(PdfPreview), findsOneWidget);
@@ -124,9 +249,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('filtroStockBajoInforme')));
       await tester.pump();
 
-      expect(find.text('Productos en el informe: 1'), findsOneWidget);
+      expect(find.text('Productos en el informe: 4'), findsOneWidget);
       expect(
-        find.bySemanticsLabel('Aparece 1 producto en el informe'),
+        find.bySemanticsLabel('Aparecen 4 productos en el informe'),
         findsOneWidget,
       );
       final previewActualizada = tester.widget<PdfPreview>(

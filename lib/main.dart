@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -17,7 +19,9 @@ Future<void> main() async {
 
 // Aquí se define el idioma, el aspecto general y la pantalla inicial.
 class AplicacionInventario extends StatelessWidget {
-  const AplicacionInventario({super.key});
+  const AplicacionInventario({super.key, this.catalogoInicial});
+
+  final List<Producto>? catalogoInicial;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +40,7 @@ class AplicacionInventario extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF7F8F6),
         useMaterial3: true,
       ),
-      home: const PantallaInventario(),
+      home: PantallaInventario(catalogoInicial: catalogoInicial),
     );
   }
 }
@@ -52,6 +56,45 @@ class Producto {
     required this.stockMinimo,
   });
 
+  factory Producto.fromJson(Object? dato) {
+    if (dato is! Map<String, dynamic>) {
+      throw const FormatException('Cada producto debe ser un objeto JSON.');
+    }
+
+    final codigo = dato['codigo'];
+    final nombre = dato['nombre'];
+    final categoria = dato['categoria'];
+    final stock = dato['stock'];
+    final precioUnitario = dato['precioUnitario'];
+    final stockMinimo = dato['stockMinimo'];
+    if (codigo is! String ||
+        codigo.trim().isEmpty ||
+        nombre is! String ||
+        nombre.trim().isEmpty ||
+        categoria is! String ||
+        categoria.trim().isEmpty ||
+        stock is! int ||
+        stockMinimo is! int ||
+        precioUnitario is! num ||
+        stock < 0 ||
+        stockMinimo < 0 ||
+        !precioUnitario.toDouble().isFinite ||
+        precioUnitario < 0) {
+      throw const FormatException(
+        'Un producto tiene datos vacíos o valores no válidos.',
+      );
+    }
+
+    return Producto(
+      codigo: codigo,
+      nombre: nombre,
+      categoria: categoria,
+      stock: stock,
+      precioUnitario: precioUnitario.toDouble(),
+      stockMinimo: stockMinimo,
+    );
+  }
+
   // Código que permite distinguir este producto de los demás.
   final String codigo;
   // Nombre que aparece como título de su tarjeta.
@@ -66,47 +109,81 @@ class Producto {
   final int stockMinimo;
 }
 
+// Leemos y validamos el archivo que trae los productos de ejemplo del almacén.
+Future<List<Producto>> cargarCatalogoInventario() async {
+  final contenido = await rootBundle.loadString('assets/data/productos.json');
+  final datos = jsonDecode(contenido);
+  if (datos is! List) {
+    throw const FormatException('El catálogo debe ser una lista de productos.');
+  }
+  return datos.map(Producto.fromJson).toList();
+}
+
 // Pantalla que muestra los productos y permite añadirlos o eliminarlos.
 class PantallaInventario extends StatefulWidget {
-  const PantallaInventario({super.key});
+  const PantallaInventario({super.key, this.catalogoInicial});
+
+  final List<Producto>? catalogoInicial;
 
   @override
   State<PantallaInventario> createState() => _PantallaInventarioState();
 }
 
 class _PantallaInventarioState extends State<PantallaInventario> {
-  // Productos de ejemplo para que la pantalla tenga contenido al abrirse.
-  // La lista solo vive en memoria: los cambios se pierden al cerrar la aplicación.
-  final List<Producto> _productos = [
-    const Producto(
-      codigo: 'CAM-001',
-      nombre: 'Camiseta',
-      categoria: 'Ropa',
-      stock: 24,
-      precioUnitario: 5.90,
-      stockMinimo: 8,
-    ),
-    const Producto(
-      codigo: 'ABR-001',
-      nombre: 'Abrigo',
-      categoria: 'Ropa',
-      stock: 6,
-      precioUnitario: 4.75,
-      stockMinimo: 10,
-    ),
-    const Producto(
-      codigo: 'CLA-001',
-      nombre: 'Clavos',
-      categoria: 'Ferretería',
-      stock: 15,
-      precioUnitario: 7.50,
-      stockMinimo: 5,
-    ),
-  ];
+  final List<Producto> _productos = [];
+  bool _cargando = true;
+  String? _errorCarga;
 
   // La opción vacía representa «Todas las categorías».
   String _categoriaSeleccionada = '';
   bool _soloStockBajo = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final catalogo = widget.catalogoInicial;
+    if (catalogo == null) {
+      _cargarProductos();
+    } else {
+      _productos.addAll(catalogo);
+      _cargando = false;
+    }
+  }
+
+  // Leemos el catálogo inicial del JSON y avisamos claramente si no se puede abrir.
+  Future<void> _cargarProductos() async {
+    try {
+      final productos = await cargarCatalogoInventario();
+      if (!mounted) return;
+      setState(() {
+        _productos
+          ..clear()
+          ..addAll(productos);
+        _cargando = false;
+        _errorCarga = null;
+      });
+    } on Exception catch (error) {
+      _mostrarErrorCarga(error);
+    } on FlutterError catch (error) {
+      _mostrarErrorCarga(error);
+    }
+  }
+
+  void _mostrarErrorCarga(Object error) {
+    if (!mounted) return;
+    setState(() {
+      _cargando = false;
+      _errorCarga = 'No se pudo cargar el inventario: $error';
+    });
+  }
+
+  void _reintentarCarga() {
+    setState(() {
+      _cargando = true;
+      _errorCarga = null;
+    });
+    _cargarProductos();
+  }
 
   // Recoge las categorías que existen y las ordena para el desplegable.
   List<String> get _categorias {
@@ -178,87 +255,108 @@ class _PantallaInventarioState extends State<PantallaInventario> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Mi inventario')),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Categoría',
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12),
+      body: _cargando
+          ? const Center(child: Text('Cargando el inventario...'))
+          : _errorCarga != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_errorCarga!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _reintentarCarga,
+                      child: const Text('Volver a intentar'),
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        key: const ValueKey('filtroCategoria'),
-                        value: _categoriaSeleccionada,
-                        isExpanded: true,
-                        items: [
-                          const DropdownMenuItem(
-                            value: '',
-                            child: Text('Todas las categorías'),
-                          ),
-                          ...categorias.map(
-                            (categoria) => DropdownMenuItem(
-                              value: categoria,
-                              child: Text(categoria),
+                  ],
+                ),
+              ),
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Categoría',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
                             ),
                           ),
-                        ],
-                        onChanged: (categoria) {
-                          if (categoria == null) return;
-                          setState(() => _categoriaSeleccionada = categoria);
-                        },
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              key: const ValueKey('filtroCategoria'),
+                              value: _categoriaSeleccionada,
+                              isExpanded: true,
+                              items: [
+                                const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('Todas las categorías'),
+                                ),
+                                ...categorias.map(
+                                  (categoria) => DropdownMenuItem(
+                                    value: categoria,
+                                    child: Text(categoria),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (categoria) {
+                                if (categoria == null) return;
+                                setState(
+                                  () => _categoriaSeleccionada = categoria,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      IconButton(
+                        tooltip: 'Ver informe PDF',
+                        onPressed: _abrirInforme,
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                      ),
+                    ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Ver informe PDF',
-                  onPressed: _abrirInforme,
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                CheckboxListTile(
+                  key: const ValueKey('filtroStockBajo'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Solo stock bajo'),
+                  value: _soloStockBajo,
+                  onChanged: (activado) {
+                    setState(() => _soloStockBajo = activado ?? false);
+                  },
+                ),
+                Expanded(
+                  child: productosVisibles.isEmpty
+                      ? Center(
+                          child: Text(
+                            _productos.isEmpty ? 'Aún no hay productos' : 'No hay productos que coincidan con los filtros',
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(20),
+                          itemCount: productosVisibles.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, indice) {
+                            final producto = productosVisibles[indice];
+                            return _TarjetaProducto(
+                              producto: producto,
+                              alEliminar: () => _eliminarProducto(producto),
+                            );
+                          },
+                        ),
                 ),
               ],
             ),
-          ),
-          CheckboxListTile(
-            key: const ValueKey('filtroStockBajo'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Solo stock bajo'),
-            value: _soloStockBajo,
-            onChanged: (activado) {
-              setState(() => _soloStockBajo = activado ?? false);
-            },
-          ),
-          Expanded(
-            child: productosVisibles.isEmpty
-                ? Center(
-                    child: Text(
-                      _productos.isEmpty
-                          ? 'Aún no hay productos'
-                          : 'No hay productos que coincidan con los filtros',
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(20),
-                    itemCount: productosVisibles.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 10),
-                    itemBuilder: (context, indice) {
-                      final producto = productosVisibles[indice];
-                      return _TarjetaProducto(
-                        producto: producto,
-                        alEliminar: () => _eliminarProducto(producto),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
       // El botón abre el formulario para registrar un producto nuevo.
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _abrirFormulario(),
@@ -338,13 +436,34 @@ class _PantallaInformeInventarioState extends State<PantallaInformeInventario> {
     }
   }
 
-  // Comparte el PDF con un nombre fijo; en el navegador también se descarga.
-  Future<void> _compartirOGuardar() async {
+  // Compartimos el informe con su nombre reconocible.
+  Future<void> _compartirPdf() async {
     try {
       await Printing.sharePdf(
         bytes: await _crearPdf(),
         filename: 'informe_inventario.pdf',
       );
+    } on Exception catch (error) {
+      _mostrarError(error);
+    }
+  }
+
+  // Abrimos el diálogo del dispositivo para que la persona elija dónde guardarlo.
+  Future<void> _guardarPdf() async {
+    try {
+      final ruta = await FileSaver.instance.saveAs(
+        name: 'informe_inventario',
+        bytes: await _crearPdf(),
+        fileExtension: 'pdf',
+        mimeType: MimeType.pdf,
+        dialogTitle: 'Guardar informe PDF',
+      );
+      if (!mounted) return;
+      final mensaje = ruta == null
+          ? 'No se guardó el informe.'
+          : 'El informe se guardó como informe_inventario.pdf.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mensaje)));
     } on Exception catch (error) {
       _mostrarError(error);
     }
@@ -441,9 +560,18 @@ class _PantallaInformeInventarioState extends State<PantallaInformeInventario> {
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 48),
                       ),
-                      onPressed: _compartirOGuardar,
+                      onPressed: _compartirPdf,
                       icon: const Icon(Icons.share_outlined),
-                      label: const Text('Compartir o guardar PDF'),
+                      label: const Text('Compartir PDF'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('guardarPdf'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: _guardarPdf,
+                      icon: const Icon(Icons.save_alt_outlined),
+                      label: const Text('Guardar PDF'),
                     ),
                   ],
                 ),

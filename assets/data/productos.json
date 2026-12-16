@@ -1,0 +1,98 @@
+[
+  {
+    "codigo": "CAM-001",
+    "nombre": "Camiseta",
+    "categoria": "Ropa",
+    "stock": 24,
+    "precioUnitario": 5.9,
+    "stockMinimo": 8
+  },
+  {
+    "codigo": "ABR-001",
+    "nombre": "Abrigo",
+    "categoria": "Ropa",
+    "stock": 6,
+    "precioUnitario": 49.95,
+    "stockMinimo": 10
+  },
+  {
+    "codigo": "PAN-001",
+    "nombre": "Pantalón",
+    "categoria": "Ropa",
+    "stock": 14,
+    "precioUnitario": 24.5,
+    "stockMinimo": 6
+  },
+  {
+    "codigo": "GUA-001",
+    "nombre": "Guantes",
+    "categoria": "Ropa",
+    "stock": 2,
+    "precioUnitario": 8.75,
+    "stockMinimo": 5
+  },
+  {
+    "codigo": "CLA-001",
+    "nombre": "Clavos",
+    "categoria": "Ferretería",
+    "stock": 15,
+    "precioUnitario": 7.5,
+    "stockMinimo": 5
+  },
+  {
+    "codigo": "MAR-001",
+    "nombre": "Martillo",
+    "categoria": "Ferretería",
+    "stock": 4,
+    "precioUnitario": 12.9,
+    "stockMinimo": 3
+  },
+  {
+    "codigo": "TOR-001",
+    "nombre": "Tornillos",
+    "categoria": "Ferretería",
+    "stock": 20,
+    "precioUnitario": 3.25,
+    "stockMinimo": 10
+  },
+  {
+    "codigo": "TAL-001",
+    "nombre": "Taladro",
+    "categoria": "Ferretería",
+    "stock": 8,
+    "precioUnitario": 59.9,
+    "stockMinimo": 4
+  },
+  {
+    "codigo": "DET-001",
+    "nombre": "Detergente",
+    "categoria": "Limpieza",
+    "stock": 7,
+    "precioUnitario": 4.2,
+    "stockMinimo": 8
+  },
+  {
+    "codigo": "ESC-001",
+    "nombre": "Escoba",
+    "categoria": "Limpieza",
+    "stock": 12,
+    "precioUnitario": 6.8,
+    "stockMinimo": 4
+  },
+  {
+    "codigo": "BAY-001",
+    "nombre": "Bayetas",
+    "categoria": "Limpieza",
+    "stock": 3,
+    "precioUnitario": 2.5,
+    "stockMinimo": 6
+  },
+  {
+    "codigo": "LEJ-001",
+    "nombre": "Lejía",
+    "categoria": "Limpieza",
+    "stock": 20,
+    "precioUnitario": 1.85,
+    "stockMinimo": 7
+  }
+]
