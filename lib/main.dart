@@ -158,32 +158,17 @@ class _PantallaInventarioState extends State<PantallaInventario> {
     });
   }
 
-  // Genera el informe con el filtro actual y abre la vista de impresión.
-  Future<void> _exportarInforme() async {
-    final productos = List<Producto>.of(_productosFiltrados);
-    final filtro = [
-      _categoriaSeleccionada.isEmpty
-          ? 'Todas las categorías'
-          : _categoriaSeleccionada,
-      if (_soloStockBajo) 'Solo stock bajo',
-    ].join(' · ');
-
-    try {
-      final bytes = await generarInformeInventarioPdf(
-        productos: productos,
-        filtro: filtro,
-      );
-      await Printing.layoutPdf(
-        name: 'informe_inventario.pdf',
-        format: PdfPageFormat.a4,
-        onLayout: (_) async => bytes,
-      );
-    } on Exception catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo generar el PDF: $error')),
-      );
-    }
+  // Abre el informe y conserva los filtros elegidos en la pantalla principal.
+  Future<void> _abrirInforme() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => PantallaInformeInventario(
+          productos: List<Producto>.of(_productos),
+          categoriaInicial: _categoriaSeleccionada,
+          soloStockBajoInicial: _soloStockBajo,
+        ),
+      ),
+    );
   }
 
   @override
@@ -232,8 +217,8 @@ class _PantallaInventarioState extends State<PantallaInventario> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Exportar inventario a PDF',
-                  onPressed: _exportarInforme,
+                  tooltip: 'Ver informe PDF',
+                  onPressed: _abrirInforme,
                   icon: const Icon(Icons.picture_as_pdf_outlined),
                 ),
               ],
@@ -279,6 +264,217 @@ class _PantallaInventarioState extends State<PantallaInventario> {
         onPressed: () => _abrirFormulario(),
         icon: const Icon(Icons.add),
         label: const Text('Añadir producto'),
+      ),
+    );
+  }
+}
+
+// Muestra los filtros y una vista previa que se actualiza con sus cambios.
+class PantallaInformeInventario extends StatefulWidget {
+  const PantallaInformeInventario({
+    super.key,
+    required this.productos,
+    this.categoriaInicial = '',
+    this.soloStockBajoInicial = false,
+  });
+
+  final List<Producto> productos;
+  final String categoriaInicial;
+  final bool soloStockBajoInicial;
+
+  @override
+  State<PantallaInformeInventario> createState() =>
+      _PantallaInformeInventarioState();
+}
+
+class _PantallaInformeInventarioState extends State<PantallaInformeInventario> {
+  late String _categoriaSeleccionada;
+  late bool _soloStockBajo;
+
+  @override
+  void initState() {
+    super.initState();
+    _categoriaSeleccionada = widget.categoriaInicial;
+    _soloStockBajo = widget.soloStockBajoInicial;
+  }
+
+  List<String> get _categorias =>
+      widget.productos.map((producto) => producto.categoria).toSet().toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  List<Producto> get _productosFiltrados => widget.productos
+      .where(
+        (producto) =>
+            (_categoriaSeleccionada.isEmpty ||
+                producto.categoria == _categoriaSeleccionada) &&
+            (!_soloStockBajo || producto.stock < producto.stockMinimo),
+      )
+      .toList();
+
+  String get _filtroAplicado => [
+    _categoriaSeleccionada.isEmpty
+        ? 'Todas las categorías'
+        : _categoriaSeleccionada,
+    if (_soloStockBajo) 'Solo stock bajo',
+  ].join(' · ');
+
+  Future<Uint8List> _crearPdf() {
+    return generarInformeInventarioPdf(
+      productos: _productosFiltrados,
+      filtro: _filtroAplicado,
+    );
+  }
+
+  // Imprime el mismo PDF que aparece en la vista previa.
+  Future<void> _imprimir() async {
+    try {
+      await Printing.layoutPdf(
+        name: 'informe_inventario.pdf',
+        format: PdfPageFormat.a4,
+        onLayout: (_) => _crearPdf(),
+      );
+    } on Exception catch (error) {
+      _mostrarError(error);
+    }
+  }
+
+  // Comparte el PDF con un nombre fijo; en el navegador también se descarga.
+  Future<void> _compartirOGuardar() async {
+    try {
+      await Printing.sharePdf(
+        bytes: await _crearPdf(),
+        filename: 'informe_inventario.pdf',
+      );
+    } on Exception catch (error) {
+      _mostrarError(error);
+    }
+  }
+
+  void _mostrarError(Exception error) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('No se pudo preparar el informe: $error')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final productos = _productosFiltrados;
+    final cantidad = productos.length;
+    final anuncio = cantidad == 1
+        ? 'Aparece 1 producto en el informe'
+        : 'Aparecen $cantidad productos en el informe';
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Informe de inventario')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Categoría',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      key: const ValueKey('filtroCategoriaInforme'),
+                      value: _categoriaSeleccionada,
+                      isExpanded: true,
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text('Todas las categorías'),
+                        ),
+                        ..._categorias.map(
+                          (categoria) => DropdownMenuItem(
+                            value: categoria,
+                            child: Text(categoria),
+                          ),
+                        ),
+                      ],
+                      onChanged: (categoria) {
+                        if (categoria == null) return;
+                        setState(() => _categoriaSeleccionada = categoria);
+                      },
+                    ),
+                  ),
+                ),
+                CheckboxListTile(
+                  key: const ValueKey('filtroStockBajoInforme'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Solo stock bajo'),
+                  value: _soloStockBajo,
+                  onChanged: (activado) {
+                    setState(() => _soloStockBajo = activado ?? false);
+                  },
+                ),
+                Semantics(
+                  liveRegion: true,
+                  label: anuncio,
+                  child: ExcludeSemantics(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Productos en el informe: $cantidad'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: _imprimir,
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Imprimir PDF'),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: _compartirOGuardar,
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('Compartir o guardar PDF'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                const Text('El archivo se llama informe_inventario.pdf.'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: PdfPreview(
+              key: ValueKey('$_categoriaSeleccionada-$_soloStockBajo'),
+              build: (_) => _crearPdf(),
+              pdfFileName: 'informe_inventario.pdf',
+              initialPageFormat: PdfPageFormat.a4,
+              canChangePageFormat: false,
+              canChangeOrientation: false,
+              allowPrinting: false,
+              allowSharing: false,
+              useActions: false,
+              canDebug: false,
+              shouldRepaint: true,
+              loadingWidget: const Center(child: CircularProgressIndicator()),
+              onError: (context, error) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text('No se pudo mostrar el PDF: $error'),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

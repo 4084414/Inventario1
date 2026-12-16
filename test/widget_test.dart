@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:printing/printing.dart';
 
 import 'package:almacenactividad1/main.dart';
 
@@ -85,6 +86,57 @@ void main() {
     );
     expect(find.text('Clavos'), findsNothing);
   });
+
+  testWidgets(
+    'el informe muestra filtros, contador accesible y previsualización',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+
+      await tester.pumpWidget(const AplicacionInventario());
+      await tester.tap(find.byTooltip('Ver informe PDF'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        find.descendant(
+          of: find.byType(PantallaInformeInventario),
+          matching: find.text('Categoría'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(PantallaInformeInventario),
+          matching: find.text('Solo stock bajo'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Imprimir PDF'), findsOneWidget);
+      expect(find.text('Compartir o guardar PDF'), findsOneWidget);
+      expect(find.text('Productos en el informe: 3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Aparecen 3 productos en el informe'),
+        findsOneWidget,
+      );
+      expect(find.byType(PdfPreview), findsOneWidget);
+
+      final previewInicial = tester.widget<PdfPreview>(find.byType(PdfPreview));
+      await tester.tap(find.byKey(const ValueKey('filtroStockBajoInforme')));
+      await tester.pump();
+
+      expect(find.text('Productos en el informe: 1'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Aparece 1 producto en el informe'),
+        findsOneWidget,
+      );
+      final previewActualizada = tester.widget<PdfPreview>(
+        find.byType(PdfPreview),
+      );
+      expect(previewActualizada.key, isNot(previewInicial.key));
+      expect(previewActualizada.pdfFileName, 'informe_inventario.pdf');
+      semantics.dispose();
+    },
+  );
 
   test('genera un PDF válido con el inventario', () async {
     await initializeDateFormatting('es_ES');
