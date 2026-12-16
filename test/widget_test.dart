@@ -4,8 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:almacenactividad1/main.dart';
 
 void main() {
-  testWidgets('permite añadir, editar y eliminar un producto', (tester) async {
+  testWidgets('añade y elimina productos sin confirmación', (tester) async {
     await tester.pumpWidget(const AplicacionInventario());
+
+    expect(find.text('Mi inventario'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('3'), findsNothing);
 
     await tester.tap(find.text('Añadir producto'));
     await tester.pumpAndSettle();
@@ -24,77 +28,21 @@ void main() {
     await tester.tap(find.text('Añadir').last);
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'Producto de prueba');
-    await tester.pumpAndSettle();
-    final nombreEnTarjeta = find.descendant(
-      of: find.byType(Card),
-      matching: find.text('Producto de prueba'),
-    );
-    expect(nombreEnTarjeta, findsOneWidget);
-    expect(find.text('4'), findsOneWidget);
+    expect(find.text('Producto de prueba'), findsOneWidget);
+    expect(find.byTooltip('Eliminar producto'), findsNWidgets(4));
 
-    await tester.ensureVisible(nombreEnTarjeta);
-    final tarjetaProducto = find.ancestor(
-      of: nombreEnTarjeta,
-      matching: find.byType(Card),
-    );
     await tester.tap(
       find.descendant(
-        of: tarjetaProducto,
-        matching: find.byTooltip('Acciones del producto'),
+        of: find.ancestor(
+          of: find.text('Producto de prueba'),
+          matching: find.byType(Card),
+        ),
+        matching: find.byTooltip('Eliminar producto'),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Editar'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('Nombre')),
-      'Producto actualizado',
-    );
-    await tester.tap(find.text('Guardar cambios'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextField).first,
-      'Producto actualizado',
-    );
-    await tester.pumpAndSettle();
-    final nombreActualizado = find.descendant(
-      of: find.byType(Card),
-      matching: find.text('Producto actualizado'),
-    );
-    expect(nombreActualizado, findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(Card),
-        matching: find.text('Producto de prueba'),
-      ),
-      findsNothing,
-    );
-
-    await tester.ensureVisible(nombreActualizado);
-    final tarjetaActualizada = find.ancestor(
-      of: nombreActualizado,
-      matching: find.byType(Card),
-    );
-    await tester.tap(
-      find.descendant(
-        of: tarjetaActualizada,
-        matching: find.byTooltip('Acciones del producto'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Eliminar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Eliminar').last);
     await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byType(Card),
-        matching: find.text('Producto actualizado'),
-      ),
-      findsNothing,
-    );
-    expect(find.text('3'), findsOneWidget);
+    expect(find.text('Producto de prueba'), findsNothing);
+    expect(find.text('Eliminar producto'), findsNothing);
   });
 }
