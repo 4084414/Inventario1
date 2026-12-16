@@ -1,9 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
-void main() {
+// Cargamos la información de fechas en español antes de arrancar la aplicación.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('es_ES');
   runApp(const AplicacionInventario());
 }
 
+// Aquí se define el idioma, el aspecto general y la pantalla inicial.
 class AplicacionInventario extends StatelessWidget {
   const AplicacionInventario({super.key});
 
@@ -12,6 +17,10 @@ class AplicacionInventario extends StatelessWidget {
     return MaterialApp(
       title: 'Inventario',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('es', 'ES'),
+      supportedLocales: const [Locale('es', 'ES')],
+      // Estos delegados traducen los componentes estándar de Material y Flutter.
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF176B58),
@@ -25,6 +34,7 @@ class AplicacionInventario extends StatelessWidget {
   }
 }
 
+// Datos que guardamos y mostramos para cada producto del inventario.
 class Producto {
   const Producto({
     required this.codigo,
@@ -35,14 +45,21 @@ class Producto {
     required this.stockMinimo,
   });
 
+  // Código que permite distinguir este producto de los demás.
   final String codigo;
+  // Nombre que aparece como título de su tarjeta.
   final String nombre;
+  // Categoría a la que pertenece.
   final String categoria;
+  // Unidades que hay disponibles ahora.
   final int stock;
+  // Precio de una unidad del producto.
   final double precioUnitario;
+  // Cantidad mínima que se quiere mantener en el almacén.
   final int stockMinimo;
 }
 
+// Pantalla que muestra los productos y permite añadirlos o eliminarlos.
 class PantallaInventario extends StatefulWidget {
   const PantallaInventario({super.key});
 
@@ -51,8 +68,8 @@ class PantallaInventario extends StatefulWidget {
 }
 
 class _PantallaInventarioState extends State<PantallaInventario> {
-  // Dejamos unos productos de muestra para que el inventario no aparezca vacío al abrirlo.
-  // Por ahora se guardan aquí; al cerrar la app, estos cambios se reinician.
+  // Productos de ejemplo para que la pantalla tenga contenido al abrirse.
+  // La lista solo vive en memoria: los cambios se pierden al cerrar la aplicación.
   final List<Producto> _productos = [
     const Producto(
       codigo: 'FR-001',
@@ -80,20 +97,24 @@ class _PantallaInventarioState extends State<PantallaInventario> {
     ),
   ];
 
+  // Abre el formulario y añade el producto cuando se pulsa «Añadir».
   Future<void> _abrirFormulario() async {
     final productoGuardado = await showDialog<Producto>(
       context: context,
       builder: (context) => FormularioProducto(
+        // El formulario compara estos códigos para evitar que se repitan.
         codigosExistentes: _productos
             .map((producto) => producto.codigo.toLowerCase())
             .toSet(),
       ),
     );
 
+    // Si se cancela o la pantalla se cierra, no añadimos nada.
     if (!mounted || productoGuardado == null) return;
     setState(() => _productos.add(productoGuardado));
   }
 
+  // Borra el producto seleccionado inmediatamente y actualiza la pantalla.
   void _eliminarProducto(Producto producto) {
     setState(() => _productos.remove(producto));
   }
@@ -101,9 +122,8 @@ class _PantallaInventarioState extends State<PantallaInventario> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mi inventario'),
-      ),
+      appBar: AppBar(title: const Text('Mi inventario')),
+      // Si no quedan productos mostramos un mensaje; si los hay, pintamos sus tarjetas.
       body: _productos.isEmpty
           ? const Center(child: Text('Aún no hay productos'))
           : ListView.separated(
@@ -118,6 +138,7 @@ class _PantallaInventarioState extends State<PantallaInventario> {
                 );
               },
             ),
+      // El botón abre el formulario para registrar un producto nuevo.
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _abrirFormulario(),
         icon: const Icon(Icons.add),
@@ -127,11 +148,9 @@ class _PantallaInventarioState extends State<PantallaInventario> {
   }
 }
 
+// Tarjeta con los datos del producto y el botón para borrarlo.
 class _TarjetaProducto extends StatelessWidget {
-  const _TarjetaProducto({
-    required this.producto,
-    required this.alEliminar,
-  });
+  const _TarjetaProducto({required this.producto, required this.alEliminar});
 
   final Producto producto;
   final VoidCallback alEliminar;
@@ -160,11 +179,9 @@ class _TarjetaProducto extends StatelessWidget {
 }
 
 class FormularioProducto extends StatefulWidget {
-  const FormularioProducto({
-    super.key,
-    required this.codigosExistentes,
-  });
+  const FormularioProducto({super.key, required this.codigosExistentes});
 
+  // Códigos actuales del inventario, usados para detectar duplicados.
   final Set<String> codigosExistentes;
 
   @override
@@ -172,8 +189,9 @@ class FormularioProducto extends StatefulWidget {
 }
 
 class _FormularioProductoState extends State<FormularioProducto> {
+  // La clave permite validar todos los campos antes de guardar el producto.
   final _claveFormulario = GlobalKey<FormState>();
-  // Cada campo tiene su propio controlador para poder cargar y guardar sus valores.
+  // Cada controlador recoge lo que se escribe en su campo correspondiente.
   late final TextEditingController _controladorCodigo;
   late final TextEditingController _controladorNombre;
   late final TextEditingController _controladorCategoria;
@@ -184,6 +202,7 @@ class _FormularioProductoState extends State<FormularioProducto> {
   @override
   void initState() {
     super.initState();
+    // Al crear el formulario, todos los campos empiezan vacíos.
     _controladorCodigo = TextEditingController();
     _controladorNombre = TextEditingController();
     _controladorCategoria = TextEditingController();
@@ -194,7 +213,7 @@ class _FormularioProductoState extends State<FormularioProducto> {
 
   @override
   void dispose() {
-    // Liberamos los controladores cuando se cierra el formulario.
+    // Cerramos los controladores al salir para liberar sus recursos.
     _controladorCodigo.dispose();
     _controladorNombre.dispose();
     _controladorCategoria.dispose();
@@ -204,10 +223,11 @@ class _FormularioProductoState extends State<FormularioProducto> {
     super.dispose();
   }
 
+  // Valida los campos, crea el producto y lo devuelve a la pantalla anterior.
   void _guardarProducto() {
     if (!_claveFormulario.currentState!.validate()) return;
 
-    // En español es habitual escribir los decimales con coma; aquí también aceptamos punto.
+    // Aceptamos coma o punto para que sea fácil escribir los decimales.
     final precio = double.parse(
       _controladorPrecio.text.trim().replaceAll(',', '.'),
     );
@@ -224,28 +244,30 @@ class _FormularioProductoState extends State<FormularioProducto> {
     );
   }
 
+  // Los campos de texto no pueden quedarse vacíos.
   String? _validarTexto(String? valor, String campo) {
     if (valor == null || valor.trim().isEmpty) return 'Escribe $campo.';
     return null;
   }
 
+  // El código debe tener contenido y ser distinto a los ya registrados.
   String? _validarCodigo(String? valor) {
     final error = _validarTexto(valor, 'un código');
     if (error != null) return error;
-    // No dejamos repetir códigos, porque luego sería difícil distinguir productos.
     if (widget.codigosExistentes.contains(valor!.trim().toLowerCase())) {
       return 'Ya existe un producto con ese código.';
     }
     return null;
   }
 
+  // El stock y el mínimo deben ser enteros iguales o mayores que cero.
   String? _validarEntero(String? valor, String campo) {
     final numero = int.tryParse(valor?.trim() ?? '');
-    // Ni las unidades ni el stock mínimo pueden ser negativos.
     if (numero == null || numero < 0) return 'Indica $campo (0 o más).';
     return null;
   }
 
+  // El precio debe ser un número válido y no puede ser negativo.
   String? _validarPrecio(String? valor) {
     final numero = double.tryParse((valor ?? '').trim().replaceAll(',', '.'));
     if (numero == null || !numero.isFinite || numero < 0) {
@@ -263,6 +285,7 @@ class _FormularioProductoState extends State<FormularioProducto> {
         child: SingleChildScrollView(
           child: Form(
             key: _claveFormulario,
+            // Cada campo tiene su etiqueta, icono y regla de validación.
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -323,18 +346,17 @@ class _FormularioProductoState extends State<FormularioProducto> {
         ),
       ),
       actions: [
+        // Cancelar cierra el formulario sin añadir ningún producto.
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _guardarProducto,
-          child: const Text('Añadir'),
-        ),
+        FilledButton(onPressed: _guardarProducto, child: const Text('Añadir')),
       ],
     );
   }
 
+  // Crea campos con el mismo diseño y comportamiento.
   Widget _campo({
     required TextEditingController controlador,
     required String etiqueta,
