@@ -34,15 +34,17 @@ void main() {
     expect(find.text('Producto de prueba'), findsOneWidget);
     expect(find.byTooltip('Eliminar producto'), findsNWidgets(4));
 
-    await tester.tap(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('Producto de prueba'),
-          matching: find.byType(Card),
-        ),
-        matching: find.byTooltip('Eliminar producto'),
+    await tester.drag(find.byType(ListView), const Offset(0, -240));
+    await tester.pumpAndSettle();
+    final botonBorrar = find.descendant(
+      of: find.ancestor(
+        of: find.text('Producto de prueba'),
+        matching: find.byType(Card),
       ),
+      matching: find.byTooltip('Eliminar producto'),
     );
+    await tester.ensureVisible(botonBorrar);
+    await tester.tap(botonBorrar);
     await tester.pumpAndSettle();
 
     expect(find.text('Producto de prueba'), findsNothing);
@@ -60,6 +62,27 @@ void main() {
     expect(find.text('Clavos'), findsOneWidget);
     expect(find.text('Camiseta'), findsNothing);
     expect(find.text('Abrigo'), findsNothing);
+  });
+
+  testWidgets('combina categoría y filtro de stock bajo', (tester) async {
+    await tester.pumpWidget(const AplicacionInventario());
+
+    await tester.tap(find.byKey(const ValueKey('filtroStockBajo')));
+    await tester.pumpAndSettle();
+    expect(find.text('Abrigo'), findsOneWidget);
+    expect(find.text('Camiseta'), findsNothing);
+    expect(find.text('Clavos'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('filtroCategoria')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ferretería').last);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No hay productos que coincidan con los filtros'),
+      findsOneWidget,
+    );
+    expect(find.text('Clavos'), findsNothing);
   });
 
   test('genera un PDF válido con el inventario', () async {
@@ -86,5 +109,11 @@ void main() {
     final totalPaginas = RegExp(r'/Count (\d+)').firstMatch(contenido);
     expect(totalPaginas, isNotNull);
     expect(int.parse(totalPaginas!.group(1)!), greaterThan(1));
+
+    final pdfSinCoincidencias = await generarInformeInventarioPdf(
+      productos: const [],
+      filtro: 'Ferretería · Solo stock bajo',
+    );
+    expect(String.fromCharCodes(pdfSinCoincidencias.take(4)), '%PDF');
   });
 }

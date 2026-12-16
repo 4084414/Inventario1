@@ -106,6 +106,7 @@ class _PantallaInventarioState extends State<PantallaInventario> {
 
   // La opción vacía representa «Todas las categorías».
   String _categoriaSeleccionada = '';
+  bool _soloStockBajo = false;
 
   // Recoge las categorías que existen y las ordena para el desplegable.
   List<String> get _categorias {
@@ -117,9 +118,13 @@ class _PantallaInventarioState extends State<PantallaInventario> {
 
   // Devuelve todos los productos o solo los de la categoría seleccionada.
   List<Producto> get _productosFiltrados {
-    if (_categoriaSeleccionada.isEmpty) return _productos;
     return _productos
-        .where((producto) => producto.categoria == _categoriaSeleccionada)
+        .where(
+          (producto) =>
+              (_categoriaSeleccionada.isEmpty ||
+                  producto.categoria == _categoriaSeleccionada) &&
+              (!_soloStockBajo || producto.stock < producto.stockMinimo),
+        )
         .toList();
   }
 
@@ -156,9 +161,12 @@ class _PantallaInventarioState extends State<PantallaInventario> {
   // Genera el informe con el filtro actual y abre la vista de impresión.
   Future<void> _exportarInforme() async {
     final productos = List<Producto>.of(_productosFiltrados);
-    final filtro = _categoriaSeleccionada.isEmpty
-        ? 'Todas las categorías'
-        : _categoriaSeleccionada;
+    final filtro = [
+      _categoriaSeleccionada.isEmpty
+          ? 'Todas las categorías'
+          : _categoriaSeleccionada,
+      if (_soloStockBajo) 'Solo stock bajo',
+    ].join(' · ');
 
     try {
       final bytes = await generarInformeInventarioPdf(
@@ -231,13 +239,23 @@ class _PantallaInventarioState extends State<PantallaInventario> {
               ],
             ),
           ),
+          CheckboxListTile(
+            key: const ValueKey('filtroStockBajo'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Solo stock bajo'),
+            value: _soloStockBajo,
+            onChanged: (activado) {
+              setState(() => _soloStockBajo = activado ?? false);
+            },
+          ),
           Expanded(
             child: productosVisibles.isEmpty
                 ? Center(
                     child: Text(
                       _productos.isEmpty
                           ? 'Aún no hay productos'
-                          : 'No hay productos en esta categoría',
+                          : 'No hay productos que coincidan con los filtros',
                     ),
                   )
                 : ListView.separated(
@@ -335,38 +353,45 @@ Future<Uint8List> generarInformeInventarioPdf({
       ),
       build: (_) => [
         pw.Text('Filtro aplicado: $filtro'),
-        pw.TableHelper.fromTextArray(
-          headers: const [
-            'Código',
-            'Producto',
-            'Categoría',
-            'Stock / mín.',
-            'Precio',
-            'Valor stock',
-          ],
-          data: filas,
-          // La fila de cabecera se vuelve a dibujar cuando la tabla continúa en otra página.
-          headerCount: 1,
-          headerDecoration: const pw.BoxDecoration(
-            color: PdfColors.blueGrey800,
+        if (productos.isEmpty)
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 12),
+            child: pw.Text(
+              'No hay productos que coincidan con los filtros seleccionados.',
+            ),
+          )
+        else ...[
+          pw.TableHelper.fromTextArray(
+            headers: const [
+              'Código',
+              'Producto',
+              'Categoría',
+              'Stock / mín.',
+              'Precio',
+              'Valor stock',
+            ],
+            data: filas,
+            // La cabecera se repite cuando la tabla continúa en otra página.
+            headerCount: 1,
+            headerDecoration: const pw.BoxDecoration(
+              color: PdfColors.blueGrey800,
+            ),
+            headerStyle: pw.TextStyle(font: negrita, color: PdfColors.white),
+            cellStyle: pw.TextStyle(font: fuente, fontSize: 8),
+            columnWidths: const {
+              0: pw.FixedColumnWidth(55),
+              1: pw.FlexColumnWidth(2),
+              2: pw.FlexColumnWidth(1.4),
+            },
+            cellDecoration: (columna, valor, numeroFila) {
+              final producto = productos[numeroFila - 1];
+              return producto.stock < producto.stockMinimo
+                  ? const pw.BoxDecoration(color: PdfColors.red100)
+                  : const pw.BoxDecoration();
+            },
           ),
-          headerStyle: pw.TextStyle(font: negrita, color: PdfColors.white),
-          cellStyle: pw.TextStyle(font: fuente, fontSize: 8),
-          columnWidths: const {
-            0: pw.FixedColumnWidth(55),
-            1: pw.FlexColumnWidth(2),
-            2: pw.FlexColumnWidth(1.4),
-          },
-          cellDecoration: (columna, valor, numeroFila) {
-            final producto = productos[numeroFila - 1];
-            // El fondo rojo ayuda a encontrar enseguida el stock bajo mínimo.
-            return producto.stock < producto.stockMinimo
-                ? const pw.BoxDecoration(color: PdfColors.red100)
-                : const pw.BoxDecoration();
-          },
-        ),
-        if (productos.isEmpty) pw.Text('No hay productos para este filtro.'),
-        pw.Text('En rojo: productos por debajo del stock mínimo.'),
+          pw.Text('En rojo: productos por debajo del stock mínimo.'),
+        ],
         pw.SizedBox(height: 12),
         // Al final mostramos cuántos productos hay, cuántos están bajo mínimo y su valor.
         pw.Container(
