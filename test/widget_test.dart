@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:almacenactividad1/main.dart';
 
@@ -44,5 +47,44 @@ void main() {
 
     expect(find.text('Producto de prueba'), findsNothing);
     expect(find.text('Eliminar producto'), findsNothing);
+  });
+
+  testWidgets('filtra los productos por categoría', (tester) async {
+    await tester.pumpWidget(const AplicacionInventario());
+
+    await tester.tap(find.byKey(const ValueKey('filtroCategoria')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ferretería').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Clavos'), findsOneWidget);
+    expect(find.text('Camiseta'), findsNothing);
+    expect(find.text('Abrigo'), findsNothing);
+  });
+
+  test('genera un PDF válido con el inventario', () async {
+    await initializeDateFormatting('es_ES');
+    final productos = List.generate(
+      60,
+      (indice) => Producto(
+        codigo: 'TEST-$indice',
+        nombre: 'Producto de prueba $indice',
+        categoria: 'Pruebas',
+        stock: indice,
+        precioUnitario: 2.5,
+        stockMinimo: 10,
+      ),
+    );
+
+    final pdf = await generarInformeInventarioPdf(
+      productos: productos,
+      filtro: 'Pruebas',
+    );
+
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+    final contenido = latin1.decode(pdf);
+    final totalPaginas = RegExp(r'/Count (\d+)').firstMatch(contenido);
+    expect(totalPaginas, isNotNull);
+    expect(int.parse(totalPaginas!.group(1)!), greaterThan(1));
   });
 }

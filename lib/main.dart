@@ -1,5 +1,12 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 // Cargamos la información de fechas en español antes de arrancar la aplicación.
 Future<void> main() async {
@@ -72,30 +79,49 @@ class _PantallaInventarioState extends State<PantallaInventario> {
   // La lista solo vive en memoria: los cambios se pierden al cerrar la aplicación.
   final List<Producto> _productos = [
     const Producto(
-      codigo: 'FR-001',
-      nombre: 'Champú fortificante',
-      categoria: 'Cuidado capilar',
+      codigo: 'CAM-001',
+      nombre: 'Camiseta',
+      categoria: 'Ropa',
       stock: 24,
       precioUnitario: 5.90,
       stockMinimo: 8,
     ),
     const Producto(
-      codigo: 'FR-002',
-      nombre: 'Acondicionador nutritivo',
-      categoria: 'Cuidado capilar',
+      codigo: 'ABR-001',
+      nombre: 'Abrigo',
+      categoria: 'Ropa',
       stock: 6,
       precioUnitario: 4.75,
       stockMinimo: 10,
     ),
     const Producto(
-      codigo: 'FR-003',
-      nombre: 'Mascarilla reparadora',
-      categoria: 'Tratamientos',
+      codigo: 'CLA-001',
+      nombre: 'Clavos',
+      categoria: 'Ferretería',
       stock: 15,
       precioUnitario: 7.50,
       stockMinimo: 5,
     ),
   ];
+
+  // La opción vacía representa «Todas las categorías».
+  String _categoriaSeleccionada = '';
+
+  // Recoge las categorías que existen y las ordena para el desplegable.
+  List<String> get _categorias {
+    final categorias =
+        _productos.map((producto) => producto.categoria).toSet().toList()
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return categorias;
+  }
+
+  // Devuelve todos los productos o solo los de la categoría seleccionada.
+  List<Producto> get _productosFiltrados {
+    if (_categoriaSeleccionada.isEmpty) return _productos;
+    return _productos
+        .where((producto) => producto.categoria == _categoriaSeleccionada)
+        .toList();
+  }
 
   // Abre el formulario y añade el producto cuando se pulsa «Añadir».
   Future<void> _abrirFormulario() async {
@@ -116,28 +142,120 @@ class _PantallaInventarioState extends State<PantallaInventario> {
 
   // Borra el producto seleccionado inmediatamente y actualiza la pantalla.
   void _eliminarProducto(Producto producto) {
-    setState(() => _productos.remove(producto));
+    setState(() {
+      _productos.remove(producto);
+      if (_categoriaSeleccionada == producto.categoria &&
+          !_productos.any(
+            (existente) => existente.categoria == _categoriaSeleccionada,
+          )) {
+        _categoriaSeleccionada = '';
+      }
+    });
+  }
+
+  // Genera el informe con el filtro actual y abre la vista de impresión.
+  Future<void> _exportarInforme() async {
+    final productos = List<Producto>.of(_productosFiltrados);
+    final filtro = _categoriaSeleccionada.isEmpty
+        ? 'Todas las categorías'
+        : _categoriaSeleccionada;
+
+    try {
+      final bytes = await generarInformeInventarioPdf(
+        productos: productos,
+        filtro: filtro,
+      );
+      await Printing.layoutPdf(
+        name: 'informe_inventario.pdf',
+        format: PdfPageFormat.a4,
+        onLayout: (_) async => bytes,
+      );
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo generar el PDF: $error')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final categorias = _categorias;
+    final productosVisibles = _productosFiltrados;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Mi inventario')),
-      // Si no quedan productos mostramos un mensaje; si los hay, pintamos sus tarjetas.
-      body: _productos.isEmpty
-          ? const Center(child: Text('Aún no hay productos'))
-          : ListView.separated(
-              padding: const EdgeInsets.all(20),
-              itemCount: _productos.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 10),
-              itemBuilder: (context, indice) {
-                final producto = _productos[indice];
-                return _TarjetaProducto(
-                  producto: producto,
-                  alEliminar: () => _eliminarProducto(producto),
-                );
-              },
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Categoría',
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        key: const ValueKey('filtroCategoria'),
+                        value: _categoriaSeleccionada,
+                        isExpanded: true,
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('Todas las categorías'),
+                          ),
+                          ...categorias.map(
+                            (categoria) => DropdownMenuItem(
+                              value: categoria,
+                              child: Text(categoria),
+                            ),
+                          ),
+                        ],
+                        onChanged: (categoria) {
+                          if (categoria == null) return;
+                          setState(() => _categoriaSeleccionada = categoria);
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Exportar inventario a PDF',
+                  onPressed: _exportarInforme,
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                ),
+              ],
             ),
+          ),
+          Expanded(
+            child: productosVisibles.isEmpty
+                ? Center(
+                    child: Text(
+                      _productos.isEmpty
+                          ? 'Aún no hay productos'
+                          : 'No hay productos en esta categoría',
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(20),
+                    itemCount: productosVisibles.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 10),
+                    itemBuilder: (context, indice) {
+                      final producto = productosVisibles[indice];
+                      return _TarjetaProducto(
+                        producto: producto,
+                        alEliminar: () => _eliminarProducto(producto),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
       // El botón abre el formulario para registrar un producto nuevo.
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _abrirFormulario(),
@@ -146,6 +264,137 @@ class _PantallaInventarioState extends State<PantallaInventario> {
       ),
     );
   }
+}
+
+// Crea el informe con la lista ya filtrada y devuelve el PDF listo para imprimir.
+Future<Uint8List> generarInformeInventarioPdf({
+  required List<Producto> productos,
+  required String filtro,
+}) async {
+  // Usamos las fuentes del proyecto para que los acentos y el símbolo € se vean bien.
+  final fuente = pw.Font.ttf(
+    await rootBundle.load('assets/fonts/Roboto-Regular.ttf'),
+  );
+  final negrita = pw.Font.ttf(
+    await rootBundle.load('assets/fonts/Roboto-Bold.ttf'),
+  );
+  final fecha = DateFormat(
+    "d 'de' MMMM 'de' y, HH:mm",
+    'es_ES',
+  ).format(DateTime.now());
+  final formatoPrecio = NumberFormat.currency(locale: 'es_ES', symbol: '€');
+  // El resumen y la tabla se calculan solo con los productos que recibió el filtro.
+  final bajoMinimo = productos
+      .where((producto) => producto.stock < producto.stockMinimo)
+      .length;
+  final valorTotal = productos.fold<double>(
+    0,
+    (total, producto) => total + producto.stock * producto.precioUnitario,
+  );
+  // Cada fila incluye el stock actual y el mínimo para que se puedan comparar.
+  final filas = productos
+      .map(
+        (producto) => [
+          producto.codigo,
+          producto.nombre,
+          producto.categoria,
+          '${producto.stock} / ${producto.stockMinimo}',
+          formatoPrecio.format(producto.precioUnitario),
+          formatoPrecio.format(producto.stock * producto.precioUnitario),
+        ],
+      )
+      .toList();
+
+  final documento = pw.Document();
+  documento.addPage(
+    // MultiPage reparte la tabla entre páginas y repite cabecera y pie en cada una.
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      maxPages: 1000,
+      theme: pw.ThemeData.withFont(base: fuente, bold: negrita),
+      header: (_) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Informe de inventario',
+                style: pw.TextStyle(font: negrita, fontSize: 16),
+              ),
+              pw.Text('Generado: $fecha', style: pw.TextStyle(font: fuente)),
+            ],
+          ),
+          pw.Divider(color: PdfColors.grey400),
+        ],
+      ),
+      // El contexto conoce el número de página y el total al dibujar el pie.
+      footer: (context) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text('Página ${context.pageNumber} de ${context.pagesCount}'),
+      ),
+      build: (_) => [
+        pw.Text('Filtro aplicado: $filtro'),
+        pw.TableHelper.fromTextArray(
+          headers: const [
+            'Código',
+            'Producto',
+            'Categoría',
+            'Stock / mín.',
+            'Precio',
+            'Valor stock',
+          ],
+          data: filas,
+          // La fila de cabecera se vuelve a dibujar cuando la tabla continúa en otra página.
+          headerCount: 1,
+          headerDecoration: const pw.BoxDecoration(
+            color: PdfColors.blueGrey800,
+          ),
+          headerStyle: pw.TextStyle(font: negrita, color: PdfColors.white),
+          cellStyle: pw.TextStyle(font: fuente, fontSize: 8),
+          columnWidths: const {
+            0: pw.FixedColumnWidth(55),
+            1: pw.FlexColumnWidth(2),
+            2: pw.FlexColumnWidth(1.4),
+          },
+          cellDecoration: (columna, valor, numeroFila) {
+            final producto = productos[numeroFila - 1];
+            // El fondo rojo ayuda a encontrar enseguida el stock bajo mínimo.
+            return producto.stock < producto.stockMinimo
+                ? const pw.BoxDecoration(color: PdfColors.red100)
+                : const pw.BoxDecoration();
+          },
+        ),
+        if (productos.isEmpty) pw.Text('No hay productos para este filtro.'),
+        pw.Text('En rojo: productos por debajo del stock mínimo.'),
+        pw.SizedBox(height: 12),
+        // Al final mostramos cuántos productos hay, cuántos están bajo mínimo y su valor.
+        pw.Container(
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.grey100,
+            border: pw.Border.all(color: PdfColors.grey400),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                'Resumen',
+                style: pw.TextStyle(font: negrita, fontSize: 12),
+              ),
+              pw.Text('Productos incluidos: ${productos.length}'),
+              pw.Text('Por debajo del mínimo: $bajoMinimo'),
+              pw.Text(
+                'Valor total almacenado: ${formatoPrecio.format(valorTotal)}',
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  return documento.save();
 }
 
 // Tarjeta con los datos del producto y el botón para borrarlo.
